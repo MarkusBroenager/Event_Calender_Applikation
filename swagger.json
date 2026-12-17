@@ -1,0 +1,756 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Begivenhedskalenderens API",
+    "description": "API til en lille begivenhedskalender. De seks begivenheder ligger fast i begivenheder.py, mens brugerne og bogmærkerne ligger i Firebase. API'et bruger ingen administratornøgle: det sender brugerens eget id-token videre til Firebase, og Firestores sikkerhedsregler afgør, hvad der må lade sig gøre.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:5000",
+      "description": "Lokalt og via docker compose"
+    }
+  ],
+  "tags": [
+    {
+      "name": "begivenheder",
+      "description": "De begivenheder man kan se"
+    },
+    {
+      "name": "auth",
+      "description": "Opret konto og log ind via Firebase Auth"
+    },
+    {
+      "name": "bogmaerker",
+      "description": "De begivenheder en bruger har gemt"
+    },
+    {
+      "name": "drift",
+      "description": "Nyttige svar om API'ets tilstand"
+    }
+  ],
+  "paths": {
+    "/begivenheder": {
+      "get": {
+        "tags": [
+          "begivenheder"
+        ],
+        "summary": "Hent alle begivenheder",
+        "operationId": "hentBegivenheder",
+        "responses": {
+          "200": {
+            "description": "Alle seks begivenheder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Begivenhed"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Kategorien findes ikke",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fejl"
+                },
+                "example": {
+                  "error": "Ukendt kategori. Vælg en af: festival, foredrag, koncert, konvention, marked, udstilling"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "kategori",
+            "in": "query",
+            "required": false,
+            "description": "Vis kun begivenheder i den kategori. Udeladt vises alle.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "festival",
+                "foredrag",
+                "koncert",
+                "konvention",
+                "marked",
+                "udstilling"
+              ]
+            },
+            "example": "koncert"
+          }
+        ]
+      }
+    },
+    "/begivenheder/{begivenhedId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/BegivenhedId"
+        }
+      ],
+      "get": {
+        "tags": [
+          "begivenheder"
+        ],
+        "summary": "Hent en enkelt begivenhed",
+        "operationId": "hentBegivenhed",
+        "responses": {
+          "200": {
+            "description": "Begivenheden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Begivenhed"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/BegivenhedFindesIkke"
+          }
+        }
+      }
+    },
+    "/auth/registrer": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Opret en bruger i Firebase",
+        "description": "Sender e-mail og kodeord videre til Firebase Auth. Firebase bestemmer reglerne, for eksempel at kodeordet skal være mindst seks tegn, og at den samme e-mail ikke kan bruges to gange.",
+        "operationId": "registrer",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Konto"
+        },
+        "responses": {
+          "201": {
+            "description": "Brugeren blev oprettet og er logget ind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Firebase afviste oprettelsen. Beskeden kommer fra Firebase, som den er.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fejl"
+                },
+                "example": {
+                  "error": "EMAIL_EXISTS"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Log ind via Firebase",
+        "operationId": "login",
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Konto"
+        },
+        "responses": {
+          "200": {
+            "description": "Brugeren er logget ind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Forkert e-mail eller kodeord. Beskeden kommer fra Firebase.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fejl"
+                },
+                "example": {
+                  "error": "INVALID_LOGIN_CREDENTIALS"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bogmaerker": {
+      "get": {
+        "tags": [
+          "bogmaerker"
+        ],
+        "summary": "Hent id'erne på det man har gemt",
+        "operationId": "hentBogmaerker",
+        "security": [
+          {
+            "FirebaseToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Id'erne på brugerens gemte begivenheder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bogmaerker"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IkkeLoggetInd"
+          },
+          "502": {
+            "description": "Firestore svarede noget uventet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fejl"
+                },
+                "example": {
+                  "error": "Databasen svarede ikke som ventet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bogmaerker/{begivenhedId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/BegivenhedId"
+        }
+      ],
+      "put": {
+        "tags": [
+          "bogmaerker"
+        ],
+        "summary": "Gem en begivenhed i sin kalender",
+        "description": "Gemmer man den samme begivenhed to gange, sker der ikke noget anden gang.",
+        "operationId": "gemBogmaerke",
+        "security": [
+          {
+            "FirebaseToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Begivenheden er gemt. Svaret er hele listen bagefter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bogmaerker"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/IkkeLoggetInd"
+          },
+          "404": {
+            "$ref": "#/components/responses/BegivenhedFindesIkke"
+          },
+          "502": {
+            "description": "Firestore svarede noget uventet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fejl"
+                },
+                "example": {
+                  "error": "Databasen svarede ikke som ventet"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "bogmaerker"
+        ],
+        "summary": "Fjern en begivenhed fra sin kalender",
+        "description": "Fjerner man en begivenhed, der ikke var gemt, sker der ikke noget.",
+        "operationId": "sletBogmaerke",
+        "security": [
+          {
+            "FirebaseToken": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Begivenheden er fjernet. Ingen krop i svaret."
+          },
+          "401": {
+            "$ref": "#/components/responses/IkkeLoggetInd"
+          },
+          "502": {
+            "description": "Firestore svarede noget uventet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fejl"
+                },
+                "example": {
+                  "error": "Databasen svarede ikke som ventet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/forny": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Forny et udløbet id-token",
+        "description": "Id-tokenet fra Firebase holder en time. Her byttes fornyelses-tokenet til et nyt, så man ikke bliver logget ud midt i det hele. Frontenden kalder selv ruten, når den får 401.",
+        "operationId": "forny",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "fornyelse"
+                ],
+                "properties": {
+                  "fornyelse": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "fornyelse": "AMf-vBxX7x..."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Et nyt id-token og et nyt fornyelses-token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Fornyelses-tokenet duer ikke længere",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fejl"
+                },
+                "example": {
+                  "error": "Fornyelsen blev afvist. Log ind igen."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/typer": {
+      "get": {
+        "tags": [
+          "begivenheder"
+        ],
+        "summary": "Hent de typer en begivenhed kan have",
+        "operationId": "hentTyper",
+        "responses": {
+          "200": {
+            "description": "De tre typer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "typer"
+                  ],
+                  "properties": {
+                    "typer": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "typer": [
+                    "fysisk",
+                    "hybrid",
+                    "online"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "drift"
+        ],
+        "summary": "Tjek om API'en og Firebase svarer",
+        "description": "Spørger Firestore uden token. Et afvisende svar er også et svar, så det viser, at forbindelsen til Firebase er der.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "Alt svarer. Tallet er antallet af begivenheder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "begivenheder",
+                    "projekt"
+                  ],
+                  "properties": {
+                    "begivenheder": {
+                      "type": "integer",
+                      "example": 6
+                    },
+                    "projekt": {
+                      "type": "string",
+                      "description": "Firebase-projektets id",
+                      "example": "dit-projekt-id"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Firebase svarede ikke",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fejl"
+                },
+                "example": {
+                  "error": "Databasen svarer ikke: ..."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/kategorier": {
+      "get": {
+        "tags": [
+          "begivenheder"
+        ],
+        "summary": "Hent de kategorier en begivenhed kan have",
+        "operationId": "hentKategorier",
+        "responses": {
+          "200": {
+            "description": "De seks kategorier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "kategorier"
+                  ],
+                  "properties": {
+                    "kategorier": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "kategorier": [
+                    "festival",
+                    "foredrag",
+                    "koncert",
+                    "konvention",
+                    "marked",
+                    "udstilling"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "FirebaseToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Id-tokenet fra /auth/login eller /auth/registrer, sendt som Authorization: Bearer <token>. API'et sender det videre til Firestore, som kontrollerer det og holder det op mod projektets sikkerhedsregler."
+      }
+    },
+    "parameters": {
+      "BegivenhedId": {
+        "name": "begivenhedId",
+        "in": "path",
+        "required": true,
+        "description": "Begivenhedens id, et tal fra 1 til 6",
+        "schema": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "example": 1
+      }
+    },
+    "requestBodies": {
+      "Konto": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Konto"
+            },
+            "example": {
+              "email": "anna@eksempel.dk",
+              "kodeord": "hemmeligt123"
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "BegivenhedFindesIkke": {
+        "description": "Begivenheden findes ikke",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Fejl"
+            },
+            "example": {
+              "error": "Begivenhed 99 findes ikke"
+            }
+          }
+        }
+      },
+      "IkkeLoggetInd": {
+        "description": "Der mangler et token, eller Firebase ville ikke godkende det",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Fejl"
+            },
+            "example": {
+              "error": "Log ind først"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Begivenhed": {
+        "type": "object",
+        "description": "Tiderne er altid regnet om til dansk tid. tidszone viser, hvor begivenheden selv ligger.",
+        "required": [
+          "id",
+          "titel",
+          "kategori",
+          "type",
+          "start",
+          "slut",
+          "tidszone",
+          "by",
+          "land",
+          "adresse",
+          "gratis",
+          "billet_url",
+          "stream_url",
+          "kilde",
+          "beskrivelse"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 1
+          },
+          "titel": {
+            "type": "string",
+            "example": "Lysfest i Nyhavn"
+          },
+          "kategori": {
+            "type": "string",
+            "enum": [
+              "festival",
+              "foredrag",
+              "koncert",
+              "konvention",
+              "marked",
+              "udstilling"
+            ],
+            "description": "Hvad slags begivenhed det er",
+            "example": "festival"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "fysisk",
+              "hybrid",
+              "online"
+            ],
+            "description": "Om man møder op, ser med online, eller begge dele",
+            "example": "fysisk"
+          },
+          "start": {
+            "type": "string",
+            "example": "2026-12-18T17:00:00+01:00",
+            "description": "Start i dansk tid, ISO 8601"
+          },
+          "slut": {
+            "type": "string",
+            "example": "2026-12-18T22:00:00+01:00",
+            "description": "Slut i dansk tid, ISO 8601"
+          },
+          "tidszone": {
+            "type": "string",
+            "example": "Europe/Copenhagen",
+            "description": "Begivenhedens egen tidszone, som tiderne er regnet om fra"
+          },
+          "by": {
+            "type": "string",
+            "example": "København",
+            "description": "Tom for begivenheder der kun er online"
+          },
+          "land": {
+            "type": "string",
+            "example": "Danmark",
+            "description": "Tom for begivenheder der kun er online"
+          },
+          "adresse": {
+            "type": "string",
+            "example": "Nyhavn 1, 1051 København K",
+            "description": "Tom for begivenheder der kun er online"
+          },
+          "gratis": {
+            "type": "boolean",
+            "example": true
+          },
+          "billet_url": {
+            "type": "string",
+            "example": "",
+            "description": "Tom hvis begivenheden er gratis"
+          },
+          "stream_url": {
+            "type": "string",
+            "example": "",
+            "description": "Tom hvis man kun kan møde op"
+          },
+          "kilde": {
+            "type": "string",
+            "example": "kk.dk",
+            "description": "Hvor oplysningerne stammer fra"
+          },
+          "beskrivelse": {
+            "type": "string",
+            "example": "Havnefronten lyses op af nordiske lyskunstnere."
+          }
+        }
+      },
+      "Konto": {
+        "type": "object",
+        "required": [
+          "email",
+          "kodeord"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "kodeord": {
+            "type": "string",
+            "description": "Firebase kræver mindst seks tegn"
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "required": [
+          "token",
+          "fornyelse",
+          "email"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Id-tokenet fra Firebase. Det holder en time.",
+            "example": "eyJhbGciOiJSUzI1NiIsImtpZCI6..."
+          },
+          "fornyelse": {
+            "type": "string",
+            "description": "Fornyelses-tokenet fra Firebase. Byttes til et nyt id-token på /auth/forny.",
+            "example": "AMf-vBxX7x..."
+          },
+          "email": {
+            "type": "string",
+            "example": "anna@eksempel.dk"
+          }
+        }
+      },
+      "Bogmaerker": {
+        "type": "object",
+        "required": [
+          "ider"
+        ],
+        "properties": {
+          "ider": {
+            "type": "array",
+            "description": "Id'erne på de gemte begivenheder, i stigende orden",
+            "items": {
+              "type": "integer"
+            },
+            "example": [
+              1,
+              6
+            ]
+          }
+        }
+      },
+      "Fejl": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Forklaring på hvad der gik galt"
+          }
+        }
+      }
+    }
+  }
+}
